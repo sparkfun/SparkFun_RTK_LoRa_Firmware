@@ -39,6 +39,8 @@ SparkFun have tweaked the original Limosa firmware a little to:
     * UART1 RX and UART2 RX have a pull-up enabled, to avoid RX floating low when the pin is disconnected and avoid causing a break / framing error
 * From v3.0.3:
     * The UART (DMA) correctly recovers after a Framing Error - FE's were observed every few hours on Torch in Base LoRa TX and previously caused the RTCM transmit to stall
+* From v3.0.4:
+    * The UART (DMA) recovers after any receive error, including noise, parity and combined errors. On Facet FP a glitch on the GNSS data line (for example the GNSS resetting, or a burst at the wrong baud rate) previously stopped RTCM forwarding until the radio was power cycled
 
 ## Compiling the Firmware
 

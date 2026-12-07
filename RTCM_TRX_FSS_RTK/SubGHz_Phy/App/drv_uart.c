@@ -424,15 +424,14 @@ void UART_ErrorCallback(UART_HandleTypeDef *huart)
         huart->ErrorCode == HAL_UART_ERROR_DMA ? " (DMA)" :
         huart->ErrorCode == HAL_UART_ERROR_RTO ? " (RTO)" : "");
     APP_TPRINTF("--- uart error callback ---Free heap memory: %d bytes------\r\n", xPortGetFreeHeapSize());
-	if(huart->ErrorCode == HAL_UART_ERROR_DMA) // DMA transfer error
+	// The HAL stops a DMA reception on any UART error (parity, noise, framing, overrun, DMA), and the error code
+	// may hold several of them at once. Restart reception for every error, otherwise the port stays silent until
+	// the radio is power cycled. An overrun also salvages the data received so far, and restarts, below.
+	if(((huart->ErrorCode & HAL_UART_ERROR_ORE) == 0) && (huart->ErrorCode != HAL_UART_ERROR_NONE))
 	{
-		start_uart_rx_irq(huart);// DMA error,data will drop
+		start_uart_rx_irq(huart); // Data in flight is dropped
 	}
-	if(huart->ErrorCode == HAL_UART_ERROR_FE) // Frame error
-	{
-		start_uart_rx_irq(huart);// DMA error,data will drop
-	}
-    if (huart->ErrorCode == HAL_UART_ERROR_ORE) // Overrun error
+    if (huart->ErrorCode & HAL_UART_ERROR_ORE) // Overrun error, possibly with others
     {
         DRV_TRANS_DATA_TYPE data;
         BaseType_t xHigherPriorityTaskWoken;

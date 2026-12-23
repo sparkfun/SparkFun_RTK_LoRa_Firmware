@@ -1,0 +1,12 @@
+# Keep the Docker build context small: the v4 build needs only v4/RTK_LoRa and v4/libraries.
+.git
+Phase0
+Extras
+RTCM_TRX_FSS_RTK
+**/build
+v4/RTK_LoRa/images
+v4/RTK_LoRa/ci_out
+v4/logs
+**/__pycache__
+ci_out
+*.bat

@@ -4,3 +4,18 @@ AGENTS
 *.o
 *.su
 *.cyclo
+
+# RTK LoRa v4 build outputs and logs
+v4/RTK_LoRa/build/
+v4/RTK_LoRa/ci_out/
+v4/RTK_LoRa/images/
+v4/logs/
+__pycache__/
+/ci_out/
+
+# Phase 0 (tools, results, logs): ignored for now; add files with git add -f
+Phase0/
+
+# v4 tests and bench tools: ignored for now; add files with git add -f
+v4/tests/
+v4/tools/

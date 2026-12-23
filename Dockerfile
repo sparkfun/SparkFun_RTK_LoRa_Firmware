@@ -1,118 +1,73 @@
-FROM ubuntu:latest AS upstream
+# RTK LoRa v4: compiles the US firmware images with arduino-cli (no STM32CubeCLT and no passphrase needed).
+#
+#   docker build -t rtk_lora_v4 .
+#   docker create --name=rtk_lora_v4_out rtk_lora_v4:latest
+#   docker cp rtk_lora_v4_out:/ci_out .
+#   docker container rm rtk_lora_v4_out
+#
+# /ci_out holds one folder per artifact: LoRaSerial, NUCLEO, Torch_FacetFP (see v4/RTK_LoRa/build.sh ci-us).
+# The toolchain is pinned to the versions the images were bench-tested with (December 2026).
+
+FROM ubuntu:24.04 AS upstream
 
 ARG DEBIAN_FRONTEND=noninteractive
+ARG ARDUINO_CLI_VERSION=1.6.0
+ARG STM32_CORE=STMicroelectronics:stm32@3.1.0
+ARG ARDUINO_SAMD_CORE=arduino:samd@1.8.13
+ARG SPARKFUN_SAMD_CORE=SparkFun:samd@1.6.0
+# RadioLib 8.0.0 as bench-tested: commit b79d343 ("[SX127x] Fix use of private member")
+ARG RADIOLIB_COMMIT=b79d343
 
-# STM32CubeCLT is licensed software. SparkFun's copy is passphrase-encrypted
-# https://github.com/sparkfun/SparkFun_STM32CubeCLT
-ARG PASSPHRASE
-
-# Path to the repo containing the encrypted STM32CubeCLT Debian Linux Installer zip file. E.g.:
-# st-stm32cubeclt_1.21.0_27995_20260219_1804_amd64.deb_bundle.sh.zip.gpg
-ARG STM32CUBECLT_REPO_URL=https://github.com/sparkfun/SparkFun_STM32CubeCLT
-ARG STM32CUBECLT_REPO_NAME=SparkFun_STM32CubeCLT
-# TODO: parse these from the zip filename after the git clone
-ARG STM32CUBECLT_ZIP=st-stm32cubeclt_1.21.0_27995_20260219_1804_amd64.deb_bundle.sh.zip.gpg
-ARG STM32CUBECLT_VERSION=1.21.0
-
-# Establish Development Environment
 RUN apt-get update \
-    && apt-get install -y \
-        gcc \
-        g++ \
-        x11-apps \
-        libswt-gtk-4-java \
+    && apt-get install -y --no-install-recommends \
+        ca-certificates \
         curl \
-        python3 \
-        python3-pycryptodome \
-        python3-ecdsa \
-        python3-pyelftools \
-        python3-numpy \
         git \
-        git-lfs \
+        python3 \
         zip \
         unzip \
-        libglib2.0-0 \
-        libusb-1.0-0 \
-        cmake \
-        make \
-        udev \
-        nano \
-        ssh \
-        ca-certificates \
-        gpg \
     && apt-get clean \
     && rm -rf /var/lib/apt/lists/*
 
-# Clone the STM32CubeCLT repo - then we can pull the stm32cubeclt zip file from GitHub LFS
-RUN git clone $STM32CUBECLT_REPO_URL.git
+# arduino-cli
+RUN curl -fsSL https://raw.githubusercontent.com/arduino/arduino-cli/master/install.sh \
+        | BINDIR=/usr/local/bin sh -s ${ARDUINO_CLI_VERSION} \
+    && arduino-cli version
 
-# TODO: parse STM32CUBECLT_ZIP and STM32CUBECLT_VERSION from the zip filename after the git clone
+# Board cores (the SparkFun SAMD core needs the Arduino SAMD core for its toolchain)
+RUN arduino-cli config init \
+    && arduino-cli config add board_manager.additional_urls https://github.com/stm32duino/BoardManagerFiles/raw/main/package_stmicroelectronics_index.json \
+    && arduino-cli config add board_manager.additional_urls https://raw.githubusercontent.com/sparkfun/Arduino_Boards/main/IDE_Board_Manager/package_sparkfun_index.json \
+    && arduino-cli core update-index \
+    && arduino-cli core install ${ARDUINO_SAMD_CORE} \
+    && arduino-cli core install ${SPARKFUN_SAMD_CORE} \
+    && arduino-cli core install ${STM32_CORE} \
+    && arduino-cli core list
 
-# Pull the encrypted stm32cubeclt zip file from GitHub LFS
-RUN cd $STM32CUBECLT_REPO_NAME \
-    && git lfs pull -I $STM32CUBECLT_ZIP \
-    && mv $STM32CUBECLT_ZIP /tmp/stm32cubeclt-installer.sh.zip.gpg
-
-# Set environment variables
-ENV LICENSE_ALREADY_ACCEPTED=1
-ENV TZ=Etc/UTC
-ENV PATH="${PATH}:/opt/st/stm32cubeclt_${STM32CUBECLT_VERSION}"
-ENV DISPLAY=:0
-
-# Decrypt the gpg file and delete it
-RUN gpg --quiet --batch --yes --decrypt --passphrase $PASSPHRASE -o /tmp/stm32cubeclt-installer.sh.zip /tmp/stm32cubeclt-installer.sh.zip.gpg \
-    && rm /tmp/stm32cubeclt-installer.sh.zip.gpg
-
-# Unzip STM32 Cube CLT and delete zip file
-RUN unzip -p /tmp/stm32cubeclt-installer.sh.zip > /tmp/stm32cubeclt-installer.sh \
-    && rm /tmp/stm32cubeclt-installer.sh.zip
-
-# Install STM32 Cube CLT and delete installer
-RUN chmod +x /tmp/stm32cubeclt-installer.sh \
-    && /tmp/stm32cubeclt-installer.sh \
-    && rm /tmp/stm32cubeclt-installer.sh
+# RadioLib, pinned
+RUN mkdir -p /root/Arduino/libraries \
+    && git clone https://github.com/jgromes/RadioLib.git /root/Arduino/libraries/RadioLib \
+    && cd /root/Arduino/libraries/RadioLib \
+    && git checkout ${RADIOLIB_COMMIT} \
+    && grep "^version=" library.properties
 
 # ===========================================================================================
 
-# Copy RTCM_TRX_FSS_RTK and build deployment image
+# Add the source and build the US images
 FROM upstream AS deployment
 
-# mkdir to hold the files
-RUN cd /home \
-    && mkdir paul \
-    && cd paul \
-    && mkdir Documents
+ADD . /src
 
-# Add the source files
-ADD . /home/paul/Documents
-
-ENV PATH=/opt/st/stm32cubeclt_$STM32CUBECLT_VERSION/STM32CubeProgrammer/bin:${PATH}
-ENV PATH=/opt/st/stm32cubeclt_$STM32CUBECLT_VERSION/GNU-tools-for-STM32/bin:${PATH}
-ENV PATH=/opt/st/stm32cubeclt_$STM32CUBECLT_VERSION/STLink-gdb-server/bin:${PATH}
-ENV LD_LIBRARY_PATH=/opt/st/stm32cubeclt_$STM32CUBECLT_VERSION/STLink-gdb-server/bin/native/linux_x64
-
-# Run CubeCLT
-RUN ["dash", "-c", "\
-cd /home/paul/Documents/RTCM_TRX_FSS_RTK/STM32CubeIDE/Debug \
-&& make -j8 all \
-"]
-
-# Rename files and zip
-RUN cd /home/paul/Documents \
-    && VERSION=$(grep "#define VERSION " ./RTCM_TRX_FSS_RTK/SubGHz_Phy/App/include/app_common.h | cut -c 18-22) \
-    && cp ./RTCM_TRX_FSS_RTK/STM32CubeIDE/Debug/RTCM_TRX.elf ./RTCM_TRX_RTK-Facet-FP_LoRa_250kHz-hopping_$VERSION.elf \
-    && cp ./RTCM_TRX_FSS_RTK/STM32CubeIDE/Debug/RTCM_TRX.hex ./RTCM_TRX_RTK-Facet-FP_LoRa_250kHz-hopping_$VERSION.hex \
-    && cp ./RTCM_TRX_FSS_RTK/STM32CubeIDE/Debug/RTCM_TRX.bin ./RTCM_TRX_RTK-Facet-FP_LoRa_250kHz-hopping_$VERSION.bin \
-    && rm -f ./RTCM_TRX.zip \
-    && zip ./RTCM_TRX.zip ./RTCM_TRX_RTK-Facet-FP_LoRa_250kHz-hopping_* \
-    && rm ./RTCM_TRX_RTK-Facet-FP_LoRa_250kHz-hopping_$VERSION.*
+# (sed: a Windows checkout may have given build.sh CRLF line endings)
+RUN cd /src/v4/RTK_LoRa \
+    && sed -i 's/\r$//' build.sh \
+    && chmod +x build.sh \
+    && RADIOLIB=/root/Arduino/libraries/RadioLib ./build.sh ci-us \
+    && cp -r ci_out /ci_out
 
 # ===========================================================================================
 
-# Copy the zipped compile output. List the files
+# Output stage: just the packaged images
 FROM deployment AS output
 
-COPY --from=deployment /home/paul/Documents/RTCM_TRX.zip /
-
-CMD echo $(ls /*.*)
-
+CMD ["sh", "-c", "ls -lR /ci_out"]

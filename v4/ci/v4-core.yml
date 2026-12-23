@@ -1,0 +1,52 @@
+name: v4 core
+
+on:
+  push:
+    paths:
+      - 'v4/**'
+      - '.github/workflows/v4-core.yml'
+  pull_request:
+    paths:
+      - 'v4/**'
+  workflow_dispatch:
+
+jobs:
+  host-tests:
+    name: Host tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure
+        run: cmake -S v4/tests/host -B build-host
+      - name: Build
+        run: cmake --build build-host -j 4
+      - name: Test
+        run: ctest --test-dir build-host --output-on-failure
+      - name: Link-engine simulation
+        run: |
+          cmake -S v4/tests/sim -B build-sim
+          cmake --build build-sim -j 4
+          ctest --test-dir build-sim --output-on-failure
+
+  target-compile:
+    name: Compile check (${{ matrix.name }})
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        include:
+          - name: STM32WLE5
+            fqbn: STMicroelectronics:stm32:GenWL:pnum=GENERIC_WLE5CCUX
+          - name: SAMD21 LoRaSerial
+            fqbn: SparkFun:samd:LoRaSerial
+    steps:
+      - uses: actions/checkout@v4
+      - uses: arduino/setup-arduino-cli@v2
+      - name: Install cores
+        run: |
+          arduino-cli config init
+          arduino-cli config add board_manager.additional_urls https://github.com/stm32duino/BoardManagerFiles/raw/main/package_stmicroelectronics_index.json
+          arduino-cli config add board_manager.additional_urls https://raw.githubusercontent.com/sparkfun/Arduino_Boards/main/IDE_Board_Manager/package_sparkfun_index.json
+          arduino-cli core update-index
+          arduino-cli core install STMicroelectronics:stm32@3.1.0 arduino:samd@1.8.13 SparkFun:samd
+      - name: Compile
+        run: arduino-cli compile --fqbn "${{ matrix.fqbn }}" --library v4/libraries/RTK_LoRa_Core --warnings default v4/tests/compile/CoreCompile

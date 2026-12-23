@@ -178,7 +178,7 @@ inline const rtklora::BoardProfile &boardProfile()
         RTK_DEFAULT_AUTO,
         RTK_DEFAULT_DPRT,
         RTK_HAS_DPRT != 0,
-        915000,
+        910000, // factory AT+FRQ: RTK Everywhere's default LoRa Coordination Frequency, so both use network E374
         RTK_DEFAULT_SERIAL_SPEED,
     };
     return p;

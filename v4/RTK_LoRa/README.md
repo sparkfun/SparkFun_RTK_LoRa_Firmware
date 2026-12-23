@@ -3,50 +3,78 @@
 One Arduino sketch for SparkFun RTK Torch, SparkPNT Facet FP and ST NUCLEO-WL55JC1 (STM32WLE5, Phase 2) and the
 SparkFun LoRaSerial (SAMD21 + SX1276 in the E19-915M30S, Phase 3), built on the `RTK_LoRa_Core` library.
 
-Every board leaves the factory as a Rover (`AT+MODE=1`). To make a Base, send `AT+MODE=0` then `AT+SAVE`; the
-saved role applies from the next power-up (LoRaSerial and NUCLEO start by themselves after 2 s, `AT+AUTO=2`).
+Every board leaves the factory as a Rover (`AT+MODE=1`), which never transmits. To make a Base, send
+`AT+MODE=0` then `AT+SAVE`; the saved role applies from the next power-up (LoRaSerial and NUCLEO start by
+themselves after 2 s, `AT+AUTO=2`). Firmware tag: phase3-0.4.1 (23 Dec 2026).
 
-## Images (`images/`, built by `build.sh`)
+Factory `AT+FRQ` is 910.000 (network ID E374), the default LoRa Coordination Frequency in RTK Everywhere, so a
+Torch or Facet FP updated to v4 and a LoRaSerial at factory settings find each other without any changes. Up to
+0.4.0 it was 915.000 (F6FC). A unit with saved settings keeps its saved `AT+FRQ` after an update: send
+`AT+FRQ=910.000` and `AT+SAVE`, or `AT+DEFAULT` and `AT+SAVE`, to move it over.
+
+## Images
+
+### Bench images (`images/`, built by `./build.sh`)
 
 | Image | Board | AT+PWR range | Use |
 | --- | --- | --- | --- |
-| `RTK_LoRa_v4_Torch_UK_CABLED` | Torch | −17 only | UK bench: always into attenuators |
-| `RTK_LoRa_v4_FacetFP_UK_CABLED` | Facet FP | −17 only | UK bench: always into attenuators |
-| `RTK_LoRa_v4_Torch_US_ONLY` | Torch | −17 to 14 | SparkFun Colorado only; cap set after US1 |
-| `RTK_LoRa_v4_FacetFP_US_ONLY` | Facet FP | −17 to 14 | SparkFun Colorado only; cap set after US1 |
+| `RTK_LoRa_v4_TorchFacetFP_UK_CABLED` | Torch and Facet FP (one image) | −17 only | UK bench: always into attenuators |
+| `RTK_LoRa_v4_TorchFacetFP_US_ONLY` | Torch and Facet FP (one image) | −17 to 14 | SparkFun Colorado only; cap set after US1 |
 | `RTK_LoRa_v4_NUCLEO_WL55JC1_TCXO` | NUCLEO, standard | −17 to 14 | Bench; UK radiated only at −17 with ≤ 7 dBi |
 | `RTK_LoRa_v4_NUCLEO_WL55JC1_XTAL` | NUCLEO, crystal-modified (trim 0x12) | −17 to 14 | As above |
 | `RTK_LoRa_v4_LoRaSerial_UK_CABLED` | LoRaSerial | 2 only (about +14.5 dBm out) | UK bench: 10 W 30 dB pad first, at least 60 dB in all |
 | `RTK_LoRa_v4_LoRaSerial_US_ONLY` | LoRaSerial | 2 to 20 (about +14.5 to +28 dBm) | SparkFun Colorado only |
 
-Every image starts at the minimum drive. An out-of-range `AT+PWR` is clamped (RTK Everywhere sends its own gain).
+Bench images start at the minimum drive and the LoRaSerial header at 115200. An out-of-range `AT+PWR` is
+clamped (RTK Everywhere sends its own gain).
+
+### US images (GitHub, `./build.sh ci-us`)
+
+Built by `.github/workflows/non-release-build.yml` with the repository's `Dockerfile` (arduino-cli, cores and
+RadioLib pinned; `compile_with_Docker.bat` does the same locally). Three artifacts, one zip each:
+
+| Artifact | Images | Factory defaults |
+| --- | --- | --- |
+| `RTK_LoRa_v4_LoRaSerial_US_<tag>` | `LoRaSerial_US` | AT+PWR=20 (about +28 dBm), header 57600 baud |
+| `RTK_LoRa_v4_NUCLEO_WL55JC1_US_<tag>` | `NUCLEO_WL55JC1_TCXO_US`, `NUCLEO_WL55JC1_XTAL_US` | AT+PWR=14 (+14 dBm) |
+| `RTK_LoRa_v4_Torch_FacetFP_US_<tag>` | `TorchFacetFP_US` | AT+PWR=14 into the PA (conducted level to be measured, US1), AT+DPRT=1 |
+
+**Full drive by default, for the USA.** Every unit still starts as a Rover, which never transmits. In the UK set
+the minimum drive before making a Base: `v4/tools/ls_base.py --us-image` (LoRaSerial; add `--board nucleo-tcxo`
+or `nucleo-xtal` for a NUCLEO). A factory reset returns a US image to full drive, as a Rover. GitHub, local
+Docker and workspace builds of 0.3.7 were byte-identical.
+
+Torch and Facet FP share one image: the radio hardware is identical, and RTK Everywhere (`LoRa.ino`,
+`loraSetupCommon`) sends `AT+DPRT` before `AT+TRANS` for LoRa firmware 3.0.0 and later: 0 on a Facet FP (data on
+UART1, the GNSS), 1 on a Torch. The factory value is 1, which direct-connect and pass-through bench use needs.
 
 Flash Torch and Facet FP exactly as in Phase 0: RTK Everywhere serial menu s → h → 17, then
 `STM32_Programmer_CLI` over the direct-connect port at 57600 (or `v4/tools/v4_link.py --flash`).
 The `.bin` still goes at 0x08000000, so RTK Everywhere's own update path works unchanged.
 
-Flash a LoRaSerial with the SparkFun BOSSA GUI (the `.bin`, SAMD21), with `Phase0/tools/flash_loraserial.py`'s
-method, or with `v4/tools/v4_link.py --flash` (1200-baud touch, SAM-BA write at 0x2000). Reprogramming erases its
+Flash a LoRaSerial with the SparkFun BOSSA GUI (the `.bin`, SAMD21), with `v4/tools/ls_flash.py` (add
+`--us-only` and `--image` for a US image), or with `v4/tools/v4_link.py --flash` (1200-baud touch, SAM-BA write
+at 0x2000). Reprogramming erases its
 saved settings (back to a Rover) and its epoch store (the next Base start picks a random epoch, so no nonce repeats).
 
 ## Ports
 
 | Board | Commands | Data |
 | --- | --- | --- |
-| Torch | UART2 (PA2/PA3) | UART2 with `AT+DPRT=1` (default); UART1 (PA9/PA10) with `AT+DPRT=0` |
-| Facet FP | UART2 | UART1 (the GNSS) with `AT+DPRT=0` (default); UART2 with `AT+DPRT=1` |
+| Torch | UART2 (PA2/PA3) | UART2 with `AT+DPRT=1` (factory, and RTK Everywhere's setting); UART1 (PA9/PA10) with `AT+DPRT=0` |
+| Facet FP | UART2 | UART1 (the GNSS) with `AT+DPRT=0` (RTK Everywhere's setting); UART2 with `AT+DPRT=1` (factory) |
 | NUCLEO | ST-LINK virtual COM port | same port |
 | LoRaSerial | USB or Serial1 (the TTL header) | same: output to both, input from one at a time |
 
-115200 8N1. Nothing is printed unsolicited in normal use, because the command port can also be the data port.
+115200 8N1 (LoRaSerial header: see below). Nothing is printed unsolicited in normal use, because the command port can also be the data port.
 PB2 (`LoRa_STATUS_OUT`, NUCLEO green LED) pulses for 50 ms on each packet sent or received.
 
 LoRaSerial ports: the port that sent last owns the input until it has been silent for 500 ms; bytes from the other
 port meanwhile are dropped, so an RTCM stream on Serial1 and a command typed on USB never mix. USB output only
 goes out while a program has the port open. RTS is held low (ready) and CTS is ignored: no flow control.
 
-Serial1 speed: `AT+SERIALSPEED=<baud>` (2400, 4800, 9600, 14400, 19200, 38400, 57600 or 115200; factory 115200,
-the original LoRaSerial firmware's default was 57600). `AT+SERIALSPEED?` reads it. The reply goes out at the old
+Serial1 speed: `AT+SERIALSPEED=<baud>` (2400, 4800, 9600, 14400, 19200, 38400, 57600 or 115200; factory 115200
+in the bench images, 57600 in the US images, as the original LoRaSerial firmware). `AT+SERIALSPEED?` reads it. The reply goes out at the old
 speed, then Serial1 switches; `AT+SAVE` keeps it. USB ignores it. Other boards reply ERROR (their UART speeds
 are fixed by RTK Everywhere). At 9600 baud and below, a busy RTCM stream (over about 900 bytes/s) can be more
 than the port carries: the Rover drops what does not fit and counts it (`AT+STAT?`, Output `dropped=`).
@@ -60,8 +88,8 @@ than the port carries: the Rover drops what does not fit and counts it (`AT+STAT
 | Green 1–4 | Rover locked: signal bars (level at the connector, reported RSSI − 8 dB): 4 at ≥ −70 dBm, 3 to −85, 2 to −95, 1 below. Rover searching or Base in its 20 s silence: a sweep. Base transmitting: green 1 on. Command mode: off. Radio disabled: all blink |
 
 Button: hold it and the green LEDs count 1, 2, 3 bars at 0, 3 and 6 s. Let go before 10 s: nothing (3 s and 6 s
-are kept for pairing in v4.1). Hold 10 s: all LEDs flash, factory settings (Rover, minimum drive, `AT+AUTO=2`) are
-saved and the board restarts.
+are kept for pairing in v4.1). Hold 10 s: all LEDs flash, factory settings (Rover, the image's factory drive,
+`AT+AUTO=2`) are saved and the board restarts.
 
 At power-up the board ID divider is read: a 433 or 868 MHz LoRaSerial keeps its radio off (ATI: `RADIO DISABLED`).
 ATI also reports whether the 48 MHz clock is locked to the 32.768 kHz crystal, and where the settings are stored.
@@ -70,7 +98,17 @@ ATI also reports whether the 48 MHz clock is locked to the 32.768 kHz crystal, a
 
 The core command set is in `Phase0/Protocol_Spec_v4_DRAFT.md` § 8.3 (`AT+V?`, `AT+MODE`, `AT+PWR`, `AT+FRQ`,
 `AT+DPRT`, `AT+ATTR?`, `AT+TRANS`, `AT+SAVE`, `AT+DEFAULT`, `AT+AUTO`, `AT+NET`, `AT+KEY`, `AT+PAYLOAD`,
-`AT+STAT?`). The board adds:
+`AT+STAT?`).
+
+What the link carries (`AT+PAYLOAD`):
+- `AT+PAYLOAD=0` (factory): complete messages only. The Base forwards complete, CRC-valid RTCM3 frames and
+  complete, checksum-valid NMEA 0183 sentences (`$...*hh` or `!...*hh`, up to 256 characters, sent with their
+  CR LF); everything else on its data port is dropped (`AT+STAT?` Packer `ignored=`). The Rover outputs only
+  complete messages, so a lost cell never produces a corrupt frame or sentence. NMEA was added in 0.3.9 so that
+  RTK Everywhere's LoRa TX / RX test, which sends `$GNTXT` sentences, works with v4 (v3 forwarded any bytes).
+- `AT+PAYLOAD=1`: transparent bytes, in order; bytes in a lost cell are lost.
+
+The board adds:
 
 | Command | Meaning |
 | --- | --- |
@@ -79,6 +117,16 @@ The core command set is in `Phase0/Protocol_Spec_v4_DRAFT.md` § 8.3 (`AT+V?`, `
 | `AT+TEST=0/1/?` | Bench test mode: the Base sends a PRBS-9 pattern, the Rover checks it and prints Phase 0-style status lines every 5 s. RAM only |
 | `AT+CRYPTO=0/1/?` | Test mode only: clear-text frames so bit errors can be counted. RAM only |
 | `AT+NOWAIT=0/1/?` | Test mode only: 1 s Base start-up silence instead of 20 s. RAM only |
+| `AT+RXSTART=<µs>/?` | Rover bench control: tune at each hop but start receiving this many µs into the slot (0 = right after the hop, the default; D0 begins at 10000). RAM only |
+| `AT+DIAG=<s>/?` | Status sentence on the data port every `<s>` s in data mode (0 = off, the default; up to 60). Saved with `AT+SAVE`, so it also shows where only the data port is visible (RTK Everywhere's LoRa RX test, menu 26). Rover: `$PRTKD,R,<ACQ/PRO/LCK>,clk=,up=,ch=,rx=,bad=,auth=,rej=,cand=,fs=,err=,locks=,loss=,cells=,out=,drop=,rssi=*hh`; Base: `$PRTKD,B,<WAIT/RUN>,clk=,up=,slots=,sent=,late=,frames=,ignored=*hh`. `clk` = MSI locked to the 32.768 kHz crystal, `rx`/`bad` = receptions passed/rejected by the radio, `rej` = authentic but off-schedule, `cand`/`fs` = lock candidates / false starts, `err` = timing error (µs) of the last lock confirmation (±2000 allowed). `ls_rover_check.py --diag N` sets and saves it |
+
+`AT+STAT?` also reports, on a Base, `Launch late (us) D0/D1/P` (mean and maximum lateness against the schedule)
+and, on a Rover, `Listen start` (how far into each slot the receiver runs on the new channel) and `Acquire`
+(the last and longest lock time, the channel it locked on, false starts and the acquisition plan).
+
+Rover acquisition (0.3.6): the Rover listens on one channel for 5.1 s (just over a hop cycle), starting with the
+strongest channel heard in the last 2 minutes (after a fade or a restart), then 36, 12, 24, 4, 44, 30 in turn. A
+cold start begins on 36 as before; lock time at good signal is 2.5 s on average, 5 s at most.
 
 The RF bench commands of the Phase 0 spike (`AT+CW`, `AT+CWP`, `AT+SWEEP`, `AT+RSSI`) are not in v4: they
 transmit without hopping. Use the Phase 0 spike images for RF measurements.
@@ -87,7 +135,7 @@ transmit without hopping. Use the Phase 0 spike images for RF measurements.
 
     python v4\tools\v4_link.py --base fpx-t --base-port COM39 --rover fpm-t --rover-port COM33 --pads 60 --flash
 
-`fpx-t` and `fpm-t` both use the Facet FP image; the names only set the unit's measured output at minimum
+`fpx-t` and `fpm-t` both use the Torch / Facet FP image; the names only set the unit's measured output at minimum
 drive (T2-UK: FPX-T +2.0 dBm, FPM-T −0.1 dBm) for the expected RSSI, and label the logs. `facet`, `torch`,
 `nucleo-xtal` and `nucleo-tcxo` still work for other pairings.
 
@@ -122,10 +170,27 @@ Torch or Facet FP transmitting and stops the Base if the Rover's RSSI is above �
 | 23 Dec 2026 | phase3-0.3.5 Base → 0.3.4 Rover, over the air, 34 dB then 37 dB pad (`ls_rover_check.py`) | PASS | 34 dB, 4880 slots: **D0/D1/P 4850/4851/4845**, parityRec 5. 37 dB (≈ −104 dBm at the connector), 634 slots: D0/D1/P 613/616/614, cells 1238/1268, 100 % of messages, re-lock 1 s. At 40 dB the Rover, once it lost lock, could not re-acquire (acquisition listens only on channel 36, 920.25 MHz) |
 | 23 Dec 2026 | Analyser burst capture, channel 25, 0.3.5 Base (37 dB pad, 200 ms sweeps, log sa_burst_ch25_20261223_092039) | PASS | Every packet 17.3 ms, P included: the transmitter now switches off after P (0.3.1: P burst 50.7 ms). D0 → D1 20.0 ms, D1 → P 20.0 ms (0.3.1: D0 → D1 19.3 ms, D0's first ~0.7 ms below the threshold while the PA came up). D0, D1, P all −70.5 dBm |
 | 23 Dec 2026 | GitHub / Docker US build phase3-0.3.8 (`build.sh ci-us`): LoRaSerial 2 flashed with BOSSA from the local Docker `ci_out` (byte-identical to the GitHub artifacts and to the workspace build), as Rover; 0.3.5 Base; X5 Rover port at 57600 | PASS | US factory defaults confirmed in ATI: AT+PWR=20 (max 20), header 57600, Rover. 2077 slots with every packet (D0/D1/P 2077 each), then after a restart 330/330/329, 100 % of RTCM messages, 0 bytes dropped at 57600. Cold-start lock 0.9 s on ch 36; re-lock with history 4.2 s on ch 25. **X5 Rover RTK Fixed** |
+| 23 Dec 2026 | Both LoRaSerials on the 0.3.8 US image: LoRaSerial 1 Base (`ls_base.py --us-image`: AT+PWR=2 set and read back before Base mode, saved; 34 dB pad on its stubby antenna), LoRaSerial 2 Rover; both X5 ports at 57600 (the US image's header default) | PASS | Real RTCM over the air, X5 Rover RTK Fixed. The full US configuration apart from the Base's drive (held at the minimum for the UK) |
+| 23 Dec 2026 | phase3-0.3.9 US image (NMEA carried with RTCM3) on both Facets, under RTK Everywhere: FPM-T menu 27 (dedicated LoRa TX test; antenna behind a 43 dB pad) to FPX-T menu 26 (LoRa RX direct connect) | PASS | Every `$GNTXT` sentence the FPM-T sent after the FPX-T started arrived complete with valid checksum and CR LF: 97 in a row (counter 29 to 125), none missing, none corrupted. ATTR on both: mode 1, 915 MHz, net F6FC, dprt 1, payload 0. With 0.3.8 (RTCM3 only) the same test delivered nothing, because the text was dropped |
+| 23 Dec 2026 | FPX-T (0.3.9 US) as Rover under `ls_rover_check.py --rtk-sequence` (RTK Everywhere's exact menu 26 set-up, STM32 started by the tool), LoRaSerial 1 Base (0.3.8 US, drive 2, 34 dB pad), real RTCM | PASS | Lock 3.6 s on ch 36, 212 RTCM frames in 30 s, 100 % of 1 Hz messages, 0 bad CRC, cells 660/668, authFail 13, RSSI −61. The same FPX-T in menu 26 itself (STM32 reset and set up by RTK Everywhere), same Base: silent, no beeps (open). Simulation (0.4.0): a Rover clock error of up to ±1 % and a Base swap (new epoch) both lock cleanly, so neither explains it; 0.4.0 adds `AT+DIAG` to see the Rover's state inside menu 26 |
 
 ## Bench tests (Phase 3: LoRaSerial)
 
-All cabled. A LoRaSerial transmitting needs the 10 W 30 dB pad on its output first and at least 60 dB in all.
+UK rule: radiated power at most −10 dBm EIRP. A LoRaSerial transmitting at the minimum drive (about +14.5 dBm):
+cabled, the 10 W 30 dB pad on its output first and at least 60 dB in all; on an antenna, at least 24.5 dB + the
+antenna gain in dBi (30 dB for up to 5 dBi). A NUCLEO radiates only at −17 dBm with an antenna of up to 7 dBi.
+Note (23 Dec): the LoRaSerial leaks around −25 dBm EIRP at the minimum drive with its antenna removed, so pads
+alone cannot take a Rover near sensitivity on the bench; keep the minimum drive as well.
+
+Over the air with real RTCM (Septentrio X5 pair): `ls_base.py` (Base at the minimum drive, saved),
+`ls_rover_check.py` (Rover state, counters, RTCM delivery, re-lock time), `sa_scan.py` (analyser waterfall and
+D0/D1/P burst capture).
+
+    python v4\tools\ls_base.py --port COM42 --us-image --start
+    python v4\tools\ls_rover_check.py --rover-port COM43 --seconds 30
+    python v4\tools\sa_scan.py --sa 192.168.0.213 --burst 25 --captures 10 --burst-sweep 0.2
+
+Cabled link and settings tests:
 
     python v4\tools\v4_link.py --base loraserial --base-port COMa --rover loraserial --rover-port COMb --pads 64 --flash
     python v4\tools\v4_link.py --base loraserial --base-port COMa --rover fpm-t --rover-port COM33 --pads 64

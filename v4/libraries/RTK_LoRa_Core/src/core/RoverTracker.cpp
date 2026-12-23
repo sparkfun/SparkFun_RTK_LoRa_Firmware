@@ -103,6 +103,7 @@ RoverTracker::Verdict RoverTracker::onPacket(const frame::Header &h, uint64_t do
     if (_state == State::Provisional && h.epoch == _epoch && h.slot > _candidateSlot)
     {
         const int64_t err = measured - _origin;
+        _counters.lastConfirmErrUs = static_cast<int32_t>(err > INT32_MAX ? INT32_MAX : (err < INT32_MIN ? INT32_MIN : err));
         if (err <= static_cast<int64_t>(kConfirmToleranceUs) && err >= -static_cast<int64_t>(kConfirmToleranceUs))
         {
             _origin += err / 4;

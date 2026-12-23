@@ -1,4 +1,17 @@
-# Next tests (updated Wed 23 Dec 2026, morning)
+# Next tests (updated Wed 23 Dec 2026, afternoon)
+
+## Facet FP radio test under RTK Everywhere (0.3.9): PASS 23 Dec
+
+phase3-0.3.9 (RTCM3 mode also carries checksum-valid NMEA with CR LF) on both Facets. FPM-T menu 27 TX test
+(antenna, 43 dB pad) to FPX-T menu 26 RX direct connect: 97 consecutive `$GNTXT` sentences, none lost or corrupted.
+
+Then (same afternoon): FPX-T Rover with LoRaSerial 1 Base, real RTCM: PASS through `ls_rover_check --rtk-sequence`
+(the tool starts the STM32), but silent in menu 26 itself. Next: 0.4.0 with `--diag 1` saved, then menu 26: the
+`$PRTKD` lines show whether the Rover hears packets (rx/bad), authenticates them (auth), and why it does not lock
+(rej / cand / fs / err / clk).
+
+Still to do:
+- For UK TX tests set RTK Everywhere's LoRa transmit gain to -17 (the menu 27 test sends AT+PWR with it).
 
 ## GitHub US build (0.3.8): LoRaSerial PASS 23 Dec
 

@@ -50,7 +50,7 @@ bool Settings::operator==(const Settings &o) const
     return role == o.role && power == o.power && frqKHz[0] == o.frqKHz[0] && frqKHz[1] == o.frqKHz[1] &&
            dataPort == o.dataPort && network == o.network && keySet == o.keySet &&
            memcmp(key, o.key, kKeyBytes) == 0 && autoSeconds == o.autoSeconds && payload == o.payload &&
-           serialSpeed == o.serialSpeed;
+           serialSpeed == o.serialSpeed && diagSeconds == o.diagSeconds;
 }
 
 namespace record {
@@ -94,6 +94,7 @@ void encode(const Settings &s, uint8_t out[kBytes])
     out[36] = s.autoSeconds;
     out[37] = static_cast<uint8_t>(s.payload);
     put32(out + 38, s.serialSpeed); // added in Phase 3 in a byte that was zero: layout 1 still reads
+    out[42] = s.diagSeconds;        // added in 0.4.0, likewise (0 = off in older records)
     put32(out + kBytes - 4, crc32(out, kBytes - 4));
 }
 
@@ -115,6 +116,7 @@ bool decode(const uint8_t in[kBytes], Settings &s)
     t.autoSeconds = in[36];
     t.payload = static_cast<PayloadMode>(in[37]);
     t.serialSpeed = get32(in + 38); // 0 in records written before Phase 3; SettingsManager::load() fixes it
+    t.diagSeconds = in[42] <= kMaxDiagSeconds ? in[42] : 0;
     s = t;
     return true;
 }

@@ -40,6 +40,7 @@ struct LinkStats
     uint32_t launchLateMaxUs[3] = {};
     // Rover
     uint32_t rx = 0;
+    uint32_t rxBad = 0; ///< Receptions the radio rejected (CRC or length).
     uint32_t authFail = 0;
     uint32_t cellsOk = 0;
     uint32_t cellsExpected = 0;
@@ -93,6 +94,7 @@ class LinkEngine
     bool baseWaiting(uint64_t nowUs) const { return _running && _role == rtklora::Role::Base && _scheduler.quiet(nowUs); }
 
     bool roverLocked() const { return _tracker.locked(); }
+    uint8_t listenChannel() const { return _listenChannel; }
 
     const LinkStats &stats() const { return _stats; }
     const rtklora::RoverTracker &tracker() const { return _tracker; }

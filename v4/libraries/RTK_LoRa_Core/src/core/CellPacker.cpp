@@ -19,6 +19,8 @@ void CellPacker::clear()
     _queue.clear();
     _scanner.reset();
     _markCount = 0;
+    _ignoredDone += static_cast<uint32_t>(_sinceMessage);
+    _sinceMessage = 0;
 }
 
 void CellPacker::write(const uint8_t *data, size_t length, uint32_t nowMs)
@@ -31,14 +33,12 @@ void CellPacker::write(const uint8_t *data, size_t length, uint32_t nowMs)
     }
     for (size_t i = 0; i < length; ++i)
     {
-        const bool held = _scanner.inFrame();
+        _sinceMessage++;
         if (!_scanner.push(data[i]))
-        {
-            if (!held && !_scanner.inFrame())
-                _counters.bytesIgnored++;
             continue;
-        }
         const size_t len = _scanner.frameLength();
+        _ignoredDone += static_cast<uint32_t>(_sinceMessage - len); // bytes before it that formed no message
+        _sinceMessage = 0;
         if (len > _queue.space() || _markCount >= kMaxFrames)
         {
             _counters.framesOverflow++;
@@ -53,6 +53,8 @@ void CellPacker::write(const uint8_t *data, size_t length, uint32_t nowMs)
         _queue.write(_scanner.frame(), len);
         _counters.framesQueued++;
     }
+    // Ignored so far: everything that formed no message, less what the scanner still holds as a candidate
+    _counters.bytesIgnored = _ignoredDone + static_cast<uint32_t>(_sinceMessage - _scanner.heldLength());
 }
 
 void CellPacker::retireSent()

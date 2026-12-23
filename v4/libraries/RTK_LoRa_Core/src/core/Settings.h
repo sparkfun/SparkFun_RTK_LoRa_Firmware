@@ -43,7 +43,7 @@ struct Settings
 {
     Role role = Role::Rover;
     int8_t power = 0;
-    uint32_t frqKHz[2] = {915000, 915000}; ///< `AT+FRQ` tx and rx, kHz (compatibility; seeds network).
+    uint32_t frqKHz[2] = {910000, 910000}; ///< `AT+FRQ` tx and rx, kHz (compatibility; seeds network).
     uint8_t dataPort = 0;
     uint16_t network = 0;                  ///< `AT+NET`; 0 = derive from `AT+FRQ`.
     bool keySet = false;                   ///< false = public default key for the network.
@@ -51,6 +51,7 @@ struct Settings
     uint8_t autoSeconds = 0;               ///< `AT+AUTO`.
     PayloadMode payload = PayloadMode::Rtcm3;
     uint32_t serialSpeed = 0;              ///< `AT+SERIALSPEED` (LoRaSerial Serial1); 0 = board has none.
+    uint8_t diagSeconds = 0;               ///< `AT+DIAG`: a `$PRTKD` status sentence on the data port every n s (0 = off).
 
     /** Factory defaults for a board. */
     static Settings defaults(const BoardProfile &board);
@@ -81,6 +82,7 @@ namespace record {
 constexpr uint32_t kMagic = 0x534C3452; ///< "R4LS" little-endian.
 constexpr uint16_t kLayout = 1;
 constexpr size_t kBytes = 64;           ///< Fixed record size, CRC-32 in the last 4 bytes.
+constexpr uint8_t kMaxDiagSeconds = 60; ///< Longest `AT+DIAG` interval.
 
 /** Serialise. Unused bytes are zero. */
 void encode(const Settings &s, uint8_t out[kBytes]);

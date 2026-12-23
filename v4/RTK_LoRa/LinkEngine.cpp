@@ -531,6 +531,7 @@ void LinkEngine::roverService(uint64_t nowUs)
         return;
     if (r < 0)
     {
+        _stats.rxBad++;
         _radio.startReceive();
         return;
     }

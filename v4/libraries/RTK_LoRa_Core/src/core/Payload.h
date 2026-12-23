@@ -12,7 +12,8 @@ namespace rtklora {
 /** Payload mode, set by `AT+PAYLOAD=`. */
 enum class PayloadMode : uint8_t
 {
-    Rtcm3 = 0,      ///< Base sends only complete CRC-valid RTCM3 frames; Rover outputs only complete frames.
+    Rtcm3 = 0,      ///< Base sends only complete CRC-valid RTCM3 frames and checksum-valid NMEA sentences (with
+                    ///< CR LF); Rover outputs only complete messages.
     Transparent = 1 ///< Bytes in order, unchanged; bytes in a lost cell are lost (no framing).
 };
 

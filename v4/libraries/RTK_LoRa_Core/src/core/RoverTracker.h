@@ -61,6 +61,7 @@ class RoverTracker
         uint32_t lastAcquireMs = 0;     ///< Time from starting to acquire to the last lock.
         uint32_t maxAcquireMs = 0;
         uint8_t lastAcquireChannel = 0; ///< Channel the last lock was acquired on.
+        int32_t lastConfirmErrUs = 0;   ///< Timing error of the last confirmation attempt (Base clock vs ours).
     };
 
     /** Start acquiring at @p nowUs for @p network. */

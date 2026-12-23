@@ -28,7 +28,7 @@
 
 using namespace rtklora;
 
-static const char *kFirmwareTag = "phase3-0.3.8";
+static const char *kFirmwareTag = "phase3-0.4.1";
 
 // ------------------------------------------------------------------------------------------ ports
 
@@ -250,8 +250,8 @@ void Host::info(Reply &r)
 #if defined(RTK_RADIO_SX1276)
     r.appendf("Serial1 (header): %lu baud (AT+SERIALSPEED); USB: any\r\n", static_cast<unsigned long>(serial1Speed));
 #endif
-    r.appendf("TEST=%u CRYPTO=%u NOWAIT=%u RXSTART=%lu\r\n", testMode, cryptoOn, noWait,
-              static_cast<unsigned long>(link.rxStartUs()));
+    r.appendf("TEST=%u CRYPTO=%u NOWAIT=%u RXSTART=%lu DIAG=%u\r\n", testMode, cryptoOn, noWait,
+              static_cast<unsigned long>(link.rxStartUs()), static_cast<unsigned>(settings.current().diagSeconds));
 
     // Self-test and timing of one seal and one open of a full packet.
     GcmAead gcm;
@@ -407,6 +407,29 @@ bool Host::extension(const char *line, Reply &r)
             r.appendf("%s\r\n\r\nERROR\r\n", line);
         return true;
     }
+    if (!strncasecmp(line, "AT+DIAG", 7))
+    {
+        // Saved with AT+SAVE: a $PRTKD status sentence on the data port every n s in data mode (0 = off).
+        // For hosts that only show the data port, such as RTK Everywhere's LoRa RX / TX tests.
+        const char *rest = line + 7;
+        if (!strcmp(rest, "?"))
+            r.appendf("AT+DIAG=%u\r\n\r\nOK\r\n", static_cast<unsigned>(settings.current().diagSeconds));
+        else if (rest[0] == '=' && rest[1])
+        {
+            char *end = nullptr;
+            const unsigned long v = strtoul(rest + 1, &end, 10);
+            if (*end || v > record::kMaxDiagSeconds)
+                r.appendf("%s\r\n\r\nERROR\r\n", line);
+            else
+            {
+                settings.current().diagSeconds = static_cast<uint8_t>(v);
+                r.appendf("%s\r\n\r\nOK\r\n", line);
+            }
+        }
+        else
+            r.appendf("%s\r\n\r\nERROR\r\n", line);
+        return true;
+    }
     if (!strncasecmp(line, "AT+NOWAIT", 9))
     {
         if (!testMode && !strcmp(line + 9, "=1"))
@@ -417,6 +440,63 @@ bool Host::extension(const char *line, Reply &r)
         return flag("AT+NOWAIT", noWait);
     }
     return false;
+}
+
+// ------------------------------------------------------------------------------------------ diagnostics
+
+/**
+ * AT+DIAG: one NMEA-style status sentence on the data port, e.g.
+ *   $PRTKD,R,ACQ,clk=1,up=63,ch=36,rx=0,bad=0,auth=0,rej=0,cand=0,fs=0,err=0,locks=0,loss=0,cells=0/0,out=0,drop=0,rssi=0*hh
+ *   $PRTKD,B,RUN,clk=1,up=63,slots=420,sent=1260,late=0,frames=210,ignored=0*hh
+ * clk: MSI locked to the 32.768 kHz crystal (STM32WL; always 1 on LoRaSerial). err: timing error (us) of the
+ * Rover's last lock confirmation; beyond +/-2000 the lock is refused.
+ */
+static void sendDiag(uint64_t now)
+{
+    char s[200];
+    int n;
+    const LinkStats &st = link.stats();
+#if defined(RTK_RADIO_STM32WL)
+    const unsigned clk = clockLocked ? 1u : 0u;
+#else
+    const unsigned clk = 1u;
+#endif
+    const unsigned long up = static_cast<unsigned long>(now / 1000000ULL);
+    if (link.role() == Role::Base)
+    {
+        const CellPacker::Counters &p = link.packer().counters();
+        n = snprintf(s, sizeof(s), "$PRTKD,B,%s,clk=%u,up=%lu,slots=%lu,sent=%lu,late=%lu,frames=%lu,ignored=%lu",
+                     link.baseWaiting(now) ? "WAIT" : "RUN", clk, up, static_cast<unsigned long>(st.slots),
+                     static_cast<unsigned long>(st.sent), static_cast<unsigned long>(st.late),
+                     static_cast<unsigned long>(p.framesQueued), static_cast<unsigned long>(p.bytesIgnored));
+    }
+    else
+    {
+        const RoverTracker &tr = link.tracker();
+        const RoverTracker::Counters &tc = tr.counters();
+        const char *state = tr.state() == RoverTracker::State::Locked
+                                ? "LCK"
+                                : (tr.state() == RoverTracker::State::Provisional ? "PRO" : "ACQ");
+        const int tenths = static_cast<int>(st.lastRssi * 10.0f - 0.5f);
+        n = snprintf(s, sizeof(s),
+                     "$PRTKD,R,%s,clk=%u,up=%lu,ch=%u,rx=%lu,bad=%lu,auth=%lu,rej=%lu,cand=%lu,fs=%lu,err=%ld,"
+                     "locks=%lu,loss=%lu,cells=%lu/%lu,out=%lu,drop=%lu,rssi=%d.%d",
+                     state, clk, up, static_cast<unsigned>(link.listenChannel()), static_cast<unsigned long>(st.rx),
+                     static_cast<unsigned long>(st.rxBad), static_cast<unsigned long>(st.authFail),
+                     static_cast<unsigned long>(tc.rejected), static_cast<unsigned long>(tc.candidates),
+                     static_cast<unsigned long>(tc.falseStarts), static_cast<long>(tc.lastConfirmErrUs),
+                     static_cast<unsigned long>(tc.locks), static_cast<unsigned long>(tc.losses),
+                     static_cast<unsigned long>(st.cellsOk), static_cast<unsigned long>(st.cellsExpected),
+                     static_cast<unsigned long>(link.assembler().counters().framesOut),
+                     static_cast<unsigned long>(dataSink.dropped), tenths / 10, abs(tenths % 10));
+    }
+    if (n <= 0 || n > static_cast<int>(sizeof(s)) - 6)
+        return;
+    uint8_t x = 0;
+    for (int i = 1; i < n; ++i)
+        x ^= static_cast<uint8_t>(s[i]);
+    n += snprintf(s + n, sizeof(s) - n, "*%02X\r\n", x);
+    dataSink.write(reinterpret_cast<const uint8_t *>(s), static_cast<size_t>(n));
 }
 
 // ------------------------------------------------------------------------------------------ entropy
@@ -611,6 +691,16 @@ void loop()
         // Only the first line (BASE / ROVER) is printed periodically.
         const char *eol = strstr(r.text(), "\r\n");
         host.writeHost(r.text(), eol ? static_cast<size_t>(eol - r.text()) + 2 : r.length());
+    }
+
+    // AT+DIAG: status sentence on the data port, in data mode, in the quiet part of a slot.
+    static uint32_t lastDiagMs = 0;
+    const uint8_t diag = settings.current().diagSeconds;
+    if (diag && link.running() && session.mode() == HostSession::Mode::Data &&
+        ms - lastDiagMs >= diag * 1000u && link.quietPart(now))
+    {
+        lastDiagMs = ms;
+        sendDiag(now);
     }
 
 #if defined(RTK_HAS_LORASERIAL_UI)

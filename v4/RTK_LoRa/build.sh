@@ -60,8 +60,7 @@ if [ "$1" = "ci-us" ]; then
   build LoRaSerial_US          "$LS"  -DRTK_BOARD_LORASERIAL -DSERIAL_BUFFER_SIZE=1024 -DRTK_DEFAULT_PWR_DBM=20 -DRTK_DEFAULT_SERIAL_SPEED=57600
   build NUCLEO_WL55JC1_TCXO_US "$NUC" -DRTK_BOARD_NUCLEO_WL55JC1 -DRTK_DEFAULT_PWR_DBM=14
   build NUCLEO_WL55JC1_XTAL_US "$NUC" -DRTK_BOARD_NUCLEO_WL55JC1 -DRTK_NUCLEO_XTAL -DRTK_DEFAULT_PWR_DBM=14
-  build Torch_US               "$GEN" -DRTK_BOARD_TORCH -DRTK_DEFAULT_PWR_DBM=14
-  build FacetFP_US             "$GEN" -DRTK_BOARD_FACET_FP -DRTK_DEFAULT_PWR_DBM=14
+  build TorchFacetFP_US        "$GEN" -DRTK_BOARD_TORCH_FACET_FP -DRTK_DEFAULT_PWR_DBM=14
   rm -rf ci_out
   pack() { # group readme-text images...
     local group=$1 text=$2; shift 2
@@ -76,15 +75,14 @@ if [ "$1" = "ci-us" ]; then
   }
   pack LoRaSerial "SparkFun LoRaSerial (SAMD21 + E19-915M30S). Factory: AT+PWR=20 (about +28 dBm), header 57600 baud.\nFlash the .bin at 0x2000 through the SAM-BA bootloader (1200-baud touch), e.g. v4/tools/ls_flash.py --us-only." LoRaSerial_US
   pack NUCLEO "ST NUCLEO-WL55JC1. Factory: AT+PWR=14 (+14 dBm), LPUART1 (ST-LINK VCP) 115200 baud.\nTCXO = stock board (X4 TCXO); XTAL = board modified for the X3 crystal (UM2592 6.5.1)." NUCLEO_WL55JC1_TCXO_US NUCLEO_WL55JC1_XTAL_US
-  pack Torch_FacetFP "SparkFun RTK Torch and SparkPNT Facet FP (STM32WLE5CC + SKY65313-21). Factory: AT+PWR=14 into the PA\n(conducted level to be confirmed), UARTs 115200 baud. Flash through RTK Everywhere's LoRa update mode." Torch_US FacetFP_US
+  pack Torch_FacetFP "SparkFun RTK Torch and SparkPNT Facet FP (STM32WLE5CC + SKY65313-21): one image for both. Factory: AT+PWR=14\ninto the PA (conducted level to be confirmed), AT+DPRT=1 (data on UART2), UARTs 115200 baud. RTK Everywhere sends\nAT+DPRT=0 on a Facet FP (data on UART1, the GNSS) and AT+DPRT=1 on a Torch. Flash through RTK Everywhere's\nLoRa update mode." TorchFacetFP_US
   ls -laR ci_out
   exit 0
 fi
 
-build Torch_UK_CABLED   "$GEN" -DRTK_BOARD_TORCH -DRTK_PWR_CAP_DBM=-17
-build FacetFP_UK_CABLED "$GEN" -DRTK_BOARD_FACET_FP -DRTK_PWR_CAP_DBM=-17
-build Torch_US_ONLY     "$GEN" -DRTK_BOARD_TORCH
-build FacetFP_US_ONLY   "$GEN" -DRTK_BOARD_FACET_FP
+# Torch and Facet FP share one image (RTK Everywhere sets AT+DPRT for each board)
+build TorchFacetFP_UK_CABLED "$GEN" -DRTK_BOARD_TORCH_FACET_FP -DRTK_PWR_CAP_DBM=-17
+build TorchFacetFP_US_ONLY   "$GEN" -DRTK_BOARD_TORCH_FACET_FP
 build NUCLEO_WL55JC1_TCXO "$NUC" -DRTK_BOARD_NUCLEO_WL55JC1
 build NUCLEO_WL55JC1_XTAL "$NUC" -DRTK_BOARD_NUCLEO_WL55JC1 -DRTK_NUCLEO_XTAL
 # LoRaSerial: SERIAL_BUFFER_SIZE sets the SAMD core's UART buffers (Serial1 output to the GNSS / host).

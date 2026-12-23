@@ -28,7 +28,7 @@
 
 using namespace rtklora;
 
-static const char *kFirmwareTag = "phase3-0.3.7";
+static const char *kFirmwareTag = "phase3-0.3.8";
 
 // ------------------------------------------------------------------------------------------ ports
 

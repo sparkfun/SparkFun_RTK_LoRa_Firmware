@@ -1,6 +1,15 @@
 # Next tests (updated Wed 23 Dec 2026, morning)
 
-## Start here: D0 fixed (0.3.5); a few checks left
+## GitHub US build (0.3.8): LoRaSerial PASS 23 Dec
+
+`.github/workflows/non-release-build.yml` + `Dockerfile` run `v4/RTK_LoRa/build.sh ci-us`: three artifacts
+(LoRaSerial, NUCLEO TCXO + XTAL, Torch/Facet FP combined), factory AT+PWR at the board's maximum, LoRaSerial
+header 57600. GitHub, local Docker and workspace builds are byte-identical. LoRaSerial 2 on the US image as a
+Rover: 100 % of RTCM, X5 Rover RTK Fixed. Next: NUCLEO with the X5 pair (UK: `ls_base.py --board nucleo-tcxo
+--us-image` sets -17 dBm before Base); Torch / Facet FP through RTK Everywhere's LoRa update pass-through with a
+Python data tool (to write).
+
+## D0 fixed (0.3.5); a few checks left
 
 23 Dec: the LoRaSerial Base dropped the E19's PA enable (TXEN) at each hop and raised it only at D0's launch, so
 D0's preamble went out while the PA was coming up: D0 was never received near sensitivity. 0.3.5 raises TXEN

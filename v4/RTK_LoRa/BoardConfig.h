@@ -3,8 +3,10 @@
  * @brief Pin maps, RF front ends, ports and power limits for each v4 board.
  *
  * Select one board with a -D flag:
- *   -DRTK_BOARD_TORCH              SparkFun RTK Torch
- *   -DRTK_BOARD_FACET_FP           SparkPNT Facet FP
+ *   -DRTK_BOARD_TORCH_FACET_FP     SparkFun RTK Torch and SparkPNT Facet FP: one image for both (the radio
+ *                                  hardware is identical; RTK Everywhere sends AT+DPRT=1 on Torch, =0 on Facet FP)
+ *   -DRTK_BOARD_TORCH              SparkFun RTK Torch only (factory AT+DPRT=1)
+ *   -DRTK_BOARD_FACET_FP           SparkPNT Facet FP only (factory AT+DPRT=0)
  *   -DRTK_BOARD_NUCLEO_WL55JC1     ST NUCLEO-WL55JC1 (add -DRTK_NUCLEO_XTAL for the crystal-modified board)
  *   -DRTK_BOARD_LORASERIAL         SparkFun LoRaSerial
  *
@@ -32,15 +34,21 @@
 #include <RadioLib.h>
 #include <RtkLoraCore.h>
 
-#if defined(RTK_BOARD_TORCH) || defined(RTK_BOARD_FACET_FP)
+#if defined(RTK_BOARD_TORCH) || defined(RTK_BOARD_FACET_FP) || defined(RTK_BOARD_TORCH_FACET_FP)
 
 #define RTK_RADIO_STM32WL 1
 #if defined(RTK_BOARD_TORCH)
 #define RTK_BOARD_NAME "SparkFun RTK Torch (STM32WLE5CC + SKY65313-21)"
 #define RTK_DEFAULT_DPRT 1 ///< data on UART2, shared with commands
-#else
+#elif defined(RTK_BOARD_FACET_FP)
 #define RTK_BOARD_NAME "SparkPNT Facet FP (STM32WLE5CC + SKY65313-21)"
 #define RTK_DEFAULT_DPRT 0 ///< data on UART1 (GNSS), commands on UART2
+#else
+#define RTK_BOARD_NAME "SparkFun RTK Torch / SparkPNT Facet FP (STM32WLE5CC + SKY65313-21)"
+// RTK Everywhere (LoRa.ino, loraSetupCommon) sends AT+DPRT before AT+TRANS for LoRa firmware >= 3.0.0:
+// 0 on Facet FP (data on UART1, the GNSS), 1 on Torch. The factory value is the Torch's: UART2, shared with
+// commands, which is also what direct-connect / pass-through bench use needs on either board.
+#define RTK_DEFAULT_DPRT 1
 #endif
 #define RTK_XTAL_TRIM 0x00
 #define RTK_TCXO RadioLibTCXOVoltage_t::VoltageNone

@@ -4,7 +4,7 @@
 #   ./build.sh ci-us    the US images for GitHub (Dockerfile / non-release-build.yml): factory AT+PWR at the
 #                       board's maximum, LoRaSerial header at 57600; packaged into ./ci_out/<group>/ for the
 #                       three artifacts (LoRaSerial, NUCLEO, Torch_FacetFP). Needs arduino-cli with STMicroelectronics:stm32 3.1.0,
-# arduino:samd 1.8.13 + the SparkFun SAMD core 1.6.0 (board SparkFun:samd:LoRaSerial), and RadioLib 8.0.0 (RADIOLIB=path).
+# arduino:samd 1.8.13 + the SparkFun SAMD boards from github.com/sparkfun/Arduino_Boards at b2ccf64 (folder sparkfun/samd, copied to ~/Arduino/hardware/SparkFun/samd; board SparkFun:samd:LoRaSerial), and RadioLib 8.0.0 (RADIOLIB=path).
 #
 # UK_CABLED images cap AT+PWR at -17 (the minimum): for Paul's bench, always into attenuators.
 # US_ONLY images allow the board's full drive (cap 14 until the Colorado US1 sweep sets the real cap).

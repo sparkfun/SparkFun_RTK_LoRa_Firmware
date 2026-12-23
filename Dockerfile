@@ -14,7 +14,9 @@ ARG DEBIAN_FRONTEND=noninteractive
 ARG ARDUINO_CLI_VERSION=1.6.0
 ARG STM32_CORE=STMicroelectronics:stm32@3.1.0
 ARG ARDUINO_SAMD_CORE=arduino:samd@1.8.13
-ARG SPARKFUN_SAMD_CORE=SparkFun:samd@1.6.0
+# SparkFun SAMD boards (LoRaSerial) from the sparkfun/Arduino_Boards repo source, as bench-tested:
+# commit b2ccf64, folder sparkfun/samd (platform.txt version 1.6.0, which is not in the Boards Manager index)
+ARG SPARKFUN_BOARDS_COMMIT=b2ccf64
 # RadioLib 8.0.0 as bench-tested: commit b79d343 ("[SX127x] Fix use of private member")
 ARG RADIOLIB_COMMIT=b79d343
 
@@ -34,15 +36,26 @@ RUN curl -fsSL https://raw.githubusercontent.com/arduino/arduino-cli/master/inst
         | BINDIR=/usr/local/bin sh -s ${ARDUINO_CLI_VERSION} \
     && arduino-cli version
 
-# Board cores (the SparkFun SAMD core needs the Arduino SAMD core for its toolchain)
+# Board cores: STM32 and Arduino SAMD from the Boards Manager (Arduino SAMD supplies the toolchain the
+# SparkFun boards use)
 RUN arduino-cli config init \
     && arduino-cli config add board_manager.additional_urls https://github.com/stm32duino/BoardManagerFiles/raw/main/package_stmicroelectronics_index.json \
-    && arduino-cli config add board_manager.additional_urls https://raw.githubusercontent.com/sparkfun/Arduino_Boards/main/IDE_Board_Manager/package_sparkfun_index.json \
     && arduino-cli core update-index \
     && arduino-cli core install ${ARDUINO_SAMD_CORE} \
-    && arduino-cli core install ${SPARKFUN_SAMD_CORE} \
     && arduino-cli core install ${STM32_CORE} \
     && arduino-cli core list
+
+# SparkFun SAMD boards as a sketchbook hardware folder (FQBN SparkFun:samd:LoRaSerial), pinned
+RUN git clone --filter=blob:none --no-checkout https://github.com/sparkfun/Arduino_Boards.git /tmp/sf_boards \
+    && cd /tmp/sf_boards \
+    && git sparse-checkout init --cone \
+    && git sparse-checkout set sparkfun/samd \
+    && git checkout ${SPARKFUN_BOARDS_COMMIT} \
+    && mkdir -p /root/Arduino/hardware/SparkFun \
+    && cp -r sparkfun/samd /root/Arduino/hardware/SparkFun/samd \
+    && rm -rf /tmp/sf_boards \
+    && grep "^version=" /root/Arduino/hardware/SparkFun/samd/platform.txt \
+    && arduino-cli board listall SparkFun:samd | grep -i loraserial
 
 # RadioLib, pinned
 RUN mkdir -p /root/Arduino/libraries \

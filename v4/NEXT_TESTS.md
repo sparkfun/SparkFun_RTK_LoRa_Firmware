@@ -10,6 +10,10 @@ Then (same afternoon): FPX-T Rover with LoRaSerial 1 Base, real RTCM: PASS throu
 `$PRTKD` lines show whether the Rover hears packets (rx/bad), authenticates them (auth), and why it does not lock
 (rej / cand / fs / err / clk).
 
+Cause found (same evening): RTK Everywhere sent its default LoRa Coordination Frequency 910.000 (network E374);
+the Base was on 915.000 (F6FC). `$PRTKD` showed rx = auth (every packet rejected for the wrong network). With
+the frequencies matched: menu 26 PASS, 1957 RTCM frames in 300 s (`rtcm_listen.py`). 0.4.1: factory AT+FRQ 910.000.
+
 Still to do:
 - For UK TX tests set RTK Everywhere's LoRa transmit gain to -17 (the menu 27 test sends AT+PWR with it).
 
